@@ -58,6 +58,8 @@ public class SafeLocationManager {
     // either toggle), or null when outside all. Drives the locationZone automation
     // event, notification labels, and hysteresis tracking.
     private volatile String cachedZoneName = null;
+    // The same name, or null inside a zone too large to name the place (SafeLocation.namesPlaces).
+    private volatile String cachedPlaceName = null;
     private volatile double cachedDistanceM = Double.MAX_VALUE;
 
     private SafeLocationManager() {}
@@ -229,6 +231,8 @@ public class SafeLocationManager {
      * surveillance feature toggle and the per-zone switch), or null when outside all.
      */
     public String getCurrentZoneName() { return cachedZoneName; }
+    /** {@link #getCurrentZoneName()} for "where is the car": null in a zone too large to say. */
+    public String getCurrentPlaceName() { return cachedPlaceName; }
     public double getDistanceToNearestZone() { return cachedDistanceM; }
 
     /**
@@ -252,6 +256,7 @@ public class SafeLocationManager {
     public void onLocationUpdate(double lat, double lng) {
         if (zones.isEmpty()) {
             cachedZoneName = null;
+            cachedPlaceName = null;
             cachedDistanceM = Double.MAX_VALUE;
             if (cachedInSafeZone) {
                 // All zones removed while suppressing here
@@ -282,7 +287,10 @@ public class SafeLocationManager {
         SafeLocation current = matchedEnabled != null ? matchedEnabled : matchedDisabled;
         String zoneName = current != null ? current.getName() : null;
         cachedZoneName = zoneName;
-        cachedDistanceM = nearestDist;
+        cachedPlaceName = current != null && current.namesPlaces() ? zoneName : null;
+        // Inside a zone the distance is the one to that zone, not to a nearer other one.
+        cachedDistanceM = matchedEnabled == null ? nearestDist
+                : haversine(lat, lng, matchedEnabled.getLatitude(), matchedEnabled.getLongitude());
 
         // Suppression axis: master toggle AND the matched zone's own switch.
         boolean wasSuppressing = cachedInSafeZone;
