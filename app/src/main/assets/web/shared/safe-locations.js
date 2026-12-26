@@ -4,7 +4,7 @@
  * UX Flow:
  * 1. Toggle ON → map appears centered on current GPS
  * 2. A live preview circle shows the zone being configured
- * 3. Slider below map controls radius (15-500m), circle updates in real-time
+ * 3. Slider below map controls radius (15-5000m), circle updates in real-time
  * 4. "Add This Zone" opens a themed name/radius dialog
  * 5. Saved zones appear on the map and can be edited from the list
  */
@@ -479,7 +479,7 @@ window.SafeLocations = {
             radiusInput.className = 'slider safe-zone-dialog-slider';
             radiusInput.type = 'range';
             radiusInput.min = '15';
-            radiusInput.max = '500';
+            radiusInput.max = '5000';
             radiusInput.step = '5';
             radiusInput.value = String(initialRadius);
             radiusInput.addEventListener('input', function () {
@@ -491,7 +491,7 @@ window.SafeLocations = {
             const minLabel = document.createElement('span');
             minLabel.textContent = '15m';
             const maxLabel = document.createElement('span');
-            maxLabel.textContent = '500m';
+            maxLabel.textContent = '5000m';
             rangeLabels.appendChild(minLabel);
             rangeLabels.appendChild(maxLabel);
 
@@ -562,7 +562,7 @@ window.SafeLocations = {
                 }
                 finish({
                     name: cleanName,
-                    radiusM: Math.max(15, Math.min(500, parseInt(radiusInput.value, 10) || 150))
+                    radiusM: Math.max(15, Math.min(5000, parseInt(radiusInput.value, 10) || 150))
                 });
             });
 
