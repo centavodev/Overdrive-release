@@ -1,6 +1,8 @@
 package com.overdrive.app.surveillance;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import org.json.JSONObject;
 import org.junit.Test;
@@ -26,5 +28,11 @@ public class SafeLocationTest {
         assertEquals(5000, new SafeLocation(json).getRadiusMeters());
         json.put("radiusM", 99999);
         assertEquals(5000, new SafeLocation(json).getRadiusMeters());
+    }
+
+    @Test public void onlySmallZonesNamePlaces() {
+        assertTrue(new SafeLocation("Home", 14.6, 121.0, 500).namesPlaces());
+        assertFalse(new SafeLocation("City", 14.6, 121.0, 501).namesPlaces());
+        assertFalse(new SafeLocation("City", 14.6, 121.0, 5000).namesPlaces());
     }
 }

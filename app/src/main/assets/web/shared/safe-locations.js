@@ -49,6 +49,21 @@ window.SafeLocations = {
         return next;
     },
 
+    // Radius sliders use a two-segment scale so small zones stay pickable:
+    // positions 0-97 cover 15-500 m in 5 m steps (most of the track),
+    // positions 98-142 cover 600-5,000 m in 100 m steps.
+    radiusToSliderPos(radius) {
+        const r = Math.max(15, Math.min(5000, radius));
+        if (r <= 500) return Math.round((r - 15) / 5);
+        return 97 + Math.round((r - 500) / 100);
+    },
+
+    sliderPosToRadius(pos) {
+        const p = Math.max(0, Math.min(142, parseInt(pos, 10) || 0));
+        if (p <= 97) return 15 + p * 5;
+        return 500 + (p - 97) * 100;
+    },
+
     text(key, vars, fallback) {
         const value = BYD.i18n && BYD.i18n.t ? BYD.i18n.t(key, vars) : null;
         if (value && value !== key) return String(value).trim();
@@ -256,7 +271,7 @@ window.SafeLocations = {
 
         // Sync slider
         const slider = document.getElementById('safeLocRadiusSlider');
-        if (slider) slider.value = this.editRadius;
+        if (slider) slider.value = this.radiusToSliderPos(this.editRadius);
         this.updateRadiusLabel();
     },
 
@@ -277,6 +292,10 @@ window.SafeLocations = {
 
         // Fit map to show the circle
         this.map.fitBounds(this.editCircle.getBounds().pad(0.3));
+    },
+
+    onRadiusSlider(pos) {
+        this.updateEditCircleRadius(this.sliderPosToRadius(pos));
     },
 
     updateEditCircleRadius(radius) {
@@ -478,12 +497,14 @@ window.SafeLocations = {
             radiusInput.id = 'safeZoneRadiusInput';
             radiusInput.className = 'slider safe-zone-dialog-slider';
             radiusInput.type = 'range';
-            radiusInput.min = '15';
-            radiusInput.max = '5000';
-            radiusInput.step = '5';
-            radiusInput.value = String(initialRadius);
+            radiusInput.min = '0';
+            radiusInput.max = '142';
+            radiusInput.step = '1';
+            radiusInput.value = String(self.radiusToSliderPos(initialRadius));
+            let radiusTouched = false;
             radiusInput.addEventListener('input', function () {
-                radiusValue.textContent = this.value + 'm';
+                radiusTouched = true;
+                radiusValue.textContent = self.sliderPosToRadius(this.value) + 'm';
             });
 
             const rangeLabels = document.createElement('div');
@@ -562,7 +583,7 @@ window.SafeLocations = {
                 }
                 finish({
                     name: cleanName,
-                    radiusM: Math.max(15, Math.min(5000, parseInt(radiusInput.value, 10) || 150))
+                    radiusM: radiusTouched ? self.sliderPosToRadius(radiusInput.value) : initialRadius
                 });
             });
 
@@ -635,7 +656,7 @@ window.SafeLocations = {
             this.addSavedZoneToMap(data.zone);
             this.updateEditCircleRadius(values.radiusM);
             const slider = document.getElementById('safeLocRadiusSlider');
-            if (slider) slider.value = String(values.radiusM);
+            if (slider) slider.value = String(this.radiusToSliderPos(values.radiusM));
             this.renderZoneList();
             this.refreshStatus();
             this.toast(this.text('safe_loc.zone_added', {

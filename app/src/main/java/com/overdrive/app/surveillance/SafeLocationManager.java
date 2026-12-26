@@ -158,6 +158,9 @@ public class SafeLocationManager {
      * SafeZone label. Direct call: R8 strips invalidateNear when only reflection reaches it.
      */
     private void invalidateGeoCacheNear(double lat, double lng, int radiusM) {
+        // Large zones never name places, so no cached name can be shadowed by
+        // one — and invalidating a whole city of cache rows would be wasteful.
+        if (radiusM > SafeLocation.PLACE_NAME_MAX_RADIUS_METERS) return;
         try {
             com.overdrive.app.geo.GeoCache.getInstance().invalidateNear(lat, lng, radiusM);
         } catch (Throwable ignored) {
@@ -263,40 +266,18 @@ public class SafeLocationManager {
         }
 
         String prevZoneName = cachedZoneName;
-        SafeLocation matchedEnabled = null;   // preferred: also suppresses surveillance
-        SafeLocation matchedDisabled = null;  // identity-only match (per-zone toggle off)
         double nearestDist = Double.MAX_VALUE;
-
         for (SafeLocation zone : zones) {
             double dist = haversine(lat, lng, zone.getLatitude(), zone.getLongitude());
-            if (dist < nearestDist) {
-                nearestDist = dist;
-            }
-            // Exit hysteresis: once inside a zone, keep it "inside" until the car is
-            // beyond radius + HYSTERESIS_M. This stops GPS jitter (±5-20m) from
-            // flapping enter/leave at the boundary — critical now that the radius can
-            // be as small as 15m (≤ typical GPS error), which would otherwise churn
-            // the camera lifecycle and spam location automations on every ~2s tick.
-            // Entry still uses the exact radius, so a zone never triggers early.
-            // Keyed off cachedZoneName (== prevZoneName) alone — a non-null cached zone
-            // name already means "we resolved inside that zone last tick", which is the
-            // hysteresis precondition. One shared tracker means toggling either the
-            // feature or a zone while parked in the hysteresis annulus can't reset it
-            // and spuriously fire a leave.
-            boolean isCurrent = zone.getName() != null && zone.getName().equals(prevZoneName);
-            double effectiveRadius = isCurrent ? zone.getRadiusMeters() + HYSTERESIS_M : zone.getRadiusMeters();
-            if (dist <= effectiveRadius) {
-                if (zone.isEnabled()) {
-                    matchedEnabled = zone;
-                    nearestDist = dist;
-                    break;  // Inside an enabled zone — that's enough for both axes
-                }
-                // Overlapping zones: keep scanning for an ENABLED match so a disabled
-                // zone can't shadow an enabled one for the suppression axis. First
-                // disabled hit still wins identity if no enabled zone matches.
-                if (matchedDisabled == null) matchedDisabled = zone;
-            }
+            if (dist < nearestDist) nearestDist = dist;
         }
+
+        // Overlapping zones: the SMALLEST matching zone wins, so a whole-city
+        // zone added before Home can't hide Home (and its automations). An
+        // enabled match still beats a disabled one: suppression needs an
+        // enabled zone, and identity prefers it too.
+        SafeLocation matchedEnabled = smallestMatchingZone(zones, lat, lng, prevZoneName, true);
+        SafeLocation matchedDisabled = smallestMatchingZone(zones, lat, lng, prevZoneName, false);
 
         SafeLocation current = matchedEnabled != null ? matchedEnabled : matchedDisabled;
         String zoneName = current != null ? current.getName() : null;
@@ -316,6 +297,37 @@ public class SafeLocationManager {
         // Identity axis: publish the geofence event for automations on EVERY tick,
         // independent of both toggles. Free/no-op when no automation is enabled.
         publishLocationEvent(zoneName);
+    }
+
+    /**
+     * Smallest zone (by radius) containing the point, among zones whose own
+     * switch is {@code enabled}; null when none match. Ties keep list order.
+     *
+     * <p>Exit hysteresis: once inside a zone, keep it "inside" until the car
+     * is beyond radius + HYSTERESIS_M. This stops GPS jitter (±5-20m) from
+     * flapping enter/leave at the boundary — critical now that the radius can
+     * be as small as 15m (≤ typical GPS error), which would otherwise churn
+     * the camera lifecycle and spam location automations on every ~2s tick.
+     * Entry still uses the exact radius, so a zone never triggers early.
+     * Keyed off the previously resolved zone name alone — a non-null cached
+     * zone name already means "we resolved inside that zone last tick", which
+     * is the hysteresis precondition. One shared tracker means toggling
+     * either the feature or a zone while parked in the hysteresis annulus
+     * can't reset it and spuriously fire a leave.
+     */
+    static SafeLocation smallestMatchingZone(List<SafeLocation> zones, double lat, double lng,
+                                             String prevZoneName, boolean enabled) {
+        SafeLocation best = null;
+        for (SafeLocation zone : zones) {
+            if (zone.isEnabled() != enabled) continue;
+            if (best != null && zone.getRadiusMeters() >= best.getRadiusMeters()) continue;
+            double dist = haversine(lat, lng, zone.getLatitude(), zone.getLongitude());
+            boolean isCurrent = zone.getName() != null && zone.getName().equals(prevZoneName);
+            double effectiveRadius = isCurrent
+                    ? zone.getRadiusMeters() + HYSTERESIS_M : zone.getRadiusMeters();
+            if (dist <= effectiveRadius) best = zone;
+        }
+        return best;
     }
 
     /**

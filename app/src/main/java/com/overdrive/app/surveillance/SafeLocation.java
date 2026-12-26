@@ -12,6 +12,9 @@ public class SafeLocation {
 
     public static final int MIN_RADIUS_METERS = 15;
     public static final int MAX_RADIUS_METERS = 5000;
+    // Zones larger than this suppress/proximity-match but never name places:
+    // a whole-city zone would label every recording and parking spot after it.
+    public static final int PLACE_NAME_MAX_RADIUS_METERS = 500;
 
     private String id;
     private String name;
@@ -86,6 +89,8 @@ public class SafeLocation {
     public double getLatitude() { return latitude; }
     public double getLongitude() { return longitude; }
     public int getRadiusMeters() { return radiusMeters; }
+    /** Only small zones name the places inside them (see PLACE_NAME_MAX_RADIUS_METERS). */
+    public boolean namesPlaces() { return radiusMeters <= PLACE_NAME_MAX_RADIUS_METERS; }
     public boolean isEnabled() { return enabled; }
     public long getCreatedAt() { return createdAt; }
     public boolean hasValidProximityGeometry() {
